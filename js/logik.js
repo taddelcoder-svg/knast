@@ -12,6 +12,10 @@
   const TIERE = ['loewe', 'fuchs', 'waschbaer', 'pinguin', 'hase', 'baer', 'affe', 'panda', 'krokodil', 'schwein'];
   const TIER_NAMEN = { loewe:'Löwe', fuchs:'Fuchs', waschbaer:'Waschbär', pinguin:'Pinguin', hase:'Hase', baer:'Bär', affe:'Affe', panda:'Panda', krokodil:'Krokodil', schwein:'Schwein' };
   const MODI = ['jeder', 'banden', 'alle'];
+  // Hüte: jeder Fluchtweg schaltet einen frei, alle neun die Krone (Freischalten merkt sich der Browser)
+  const HUETE = ['keiner', 'helm', 'muetze', 'tuch', 'cap', 'zylinder', 'cowboy', 'brille', 'party', 'pilot', 'krone'];
+  const HUT_WEG = { helm:'Tunnel', muetze:'Lüftung', tuch:'Seil', cap:'Zaun', zylinder:'Sprengloch', cowboy:'Tor', brille:'Personaltür', party:'Van', pilot:'Heli' };
+  const hutOk = h => (HUETE.includes(h) ? h : 'keiner');
 
   const ITEMS = {
     loeffel:{ name:'Löffel', illegal:false, grab:5, loch:8 },
@@ -96,6 +100,9 @@
     [[90.5, 40], [90.5, 74.5], [49, 74.5]]
   ];
   const LICHT_R = 3.1;
+
+  /* ---------- Wachdrohne: startet bei Alarm von der Wachstube, sucht draußen mit Scheinwerfer ---------- */
+  const DROHNE = { heimX:22.5, heimZ:41.5, flug:8, jagd:6.2, licht:2.6, hp:50, kaputtS:60, zonen:new Set(['hof', 'streifen', 'tor', 'frei']) };
   function scheinwerfer(i, t) {
     const w = LICHTWEGE[i];
     const laengen = []; let ges = 0;
@@ -288,6 +295,7 @@
       this.alarm = { stufe:0, bis:0, x:0, z:0 };
       this.van = { x:KA.OBJ.van.x, z:KA.OBJ.van.z, r:KA.OBJ.van.r, v:0, fahrer:null, sitze:[], weg:false, bewegt:0 };
       this.heli = { x:KA.OBJ.heli.x, z:KA.OBJ.heli.z, sitze:[], startBis:0, weg:false };
+      this.drohne = { x:DROHNE.heimX, z:DROHNE.heimZ, r:0, e:0, zust:'ruht', ziel:null, hp:DROHNE.hp, bis:0, verloren:0, ruf:0, kreis:0, zx:0, zz:0 };
       this.ereignisse = []; this.version = 1; this.ergebnis = null; this.ohneWache = !!o.ohneWache;
       this.insassenAufstellen();
     }
@@ -317,12 +325,12 @@
     }
 
     /* ---------- Spieler ---------- */
-    spielerHinzu(id, name, tier) {
-      if (this.spieler.has(id)) { const sp = this.spieler.get(id); sp.name = name; sp.tier = tier; this.geaendert(); return sp; }
+    spielerHinzu(id, name, tier, hut) {
+      if (this.spieler.has(id)) { const sp = this.spieler.get(id); sp.name = name; sp.tier = tier; if (hut != null) sp.hut = hutOk(hut); this.geaendert(); return sp; }
       const n = this.reihe++;
       const team = this.modus === 'alle' ? 0 : this.modus === 'banden' ? Math.floor(n / 2) : n;
       const zelle = n % KA.OBJ.zellen.length, Z = KA.OBJ.zellen[zelle];
-      const sp = { id, name, tier, team, zelle, x:Z.x, z:Z.z, r:Z.r, e:0, hp:100, inv:[null, null, null, null], hand:0, uniform:false,
+      const sp = { id, name, tier, hut:hutOk(hut), team, zelle, x:Z.x, z:Z.z, r:Z.r, e:0, hp:100, inv:[null, null, null, null], hand:0, uniform:false,
         zustand:'aktiv', bis:0, aktion:null, tp:1, anim:0, abwesend:false, gesuchtBis:0, schlugBis:0, schlagCd:0, getroffen:0,
         wege:[], frei:null, gefasst:0, kos:0, fz:null, posZeit:0 };
       this.spieler.set(id, sp);
@@ -555,6 +563,14 @@
       const trifft = (x, z) => { const dx = x - sp.x, dz = z - sp.z, d = Math.hypot(dx, dz); return d < 1.7 && (d < 0.5 || (dx * fx + dz * fz) / d > 0.45); };
       this.ev({ art:'schlag', id:sp.id, x:sp.x, z:sp.z, e:sp.e });
       this.laerm(sp.x, sp.z, 6);
+      // Tief fliegende Drohne vom Himmel holen
+      const dr = this.drohne;
+      if (dr.zust === 'jagd' && dr.e === sp.e && dist(sp.x, sp.z, dr.x, dr.z) < 1.9) {
+        dr.hp -= schaden;
+        this.ev({ art:'drohneTreffer', x:dr.x, z:dr.z, e:dr.e });
+        if (dr.hp <= 0) this.drohneKaputt(sp.name);
+        return;
+      }
       if (sp.e === 0) for (const g of this.waerter) {
         if (g.zustand === 'ko' || !trifft(g.x, g.z)) continue;
         g.hp -= schaden; g.getroffen = this.zeit;
@@ -658,13 +674,14 @@
       if (!this.waerter.length && !this.ohneWache) this.wacheAufstellen();
       this.spielerTakt();
       this.waerterTakt();
+      if (!this.ohneWache) this.drohneTakt();
       if (this.tick % 2 === 0) this.insassenTakt(DT * 2);
       this.weltTakt();
       // Ende: Zeit um oder alle draußen
       const da = [...this.spieler.values()].filter(s => !s.abwesend);
-      // Alle draußen: noch 3 s jubeln lassen, dann Auswertung
+      // Alle draußen: noch 7 s jubeln lassen (Feuerwerk), dann Auswertung
       if (da.length && da.every(s => s.zustand === 'frei')) { if (this.alleFreiSeit == null) this.alleFreiSeit = this.zeit; } else this.alleFreiSeit = null;
-      if (this.zeit >= this.dauer || (this.alleFreiSeit != null && this.zeit - this.alleFreiSeit >= 3)) this.beenden();
+      if (this.zeit >= this.dauer || (this.alleFreiSeit != null && this.zeit - this.alleFreiSeit >= 7)) this.beenden();
     }
     spielerTakt() {
       for (const sp of this.spieler.values()) {
@@ -753,6 +770,7 @@
         if (d < 3.5) { sp.hp -= Math.round(80 * (1 - d / 3.5)) + 20; sp.getroffen = this.zeit; if (sp.hp <= 0) this.koSpieler(sp); }
       }
       for (const g of this.waerter) if (g.zustand !== 'ko' && dist(g.x, g.z, b.x, b.z) < 3.5) this.koWache(g);
+      if (this.drohne.zust !== 'ruht' && this.drohne.zust !== 'kaputt' && dist(this.drohne.x, this.drohne.z, b.x, b.z) < 4.5) this.drohneKaputt(null);
       this.alarmAus(2, b.x, b.z, 'EXPLOSION! Alle Wärter auf Alarm!');
       this.laerm(b.x, b.z, 45);
       this.geaendert();
@@ -939,6 +957,90 @@
       }
     }
 
+    /* ---------- Wachdrohne ---------- */
+    // Sieht die Drohne den Spieler? Nur draußen (Hof, Todesstreifen, Torbereich) oder auf dem Dach.
+    drohneSichtbar(sp) {
+      if (sp.zustand !== 'aktiv' || sp.fz) return false;
+      if (sp.e === 3) return true;
+      return sp.e === 0 && DROHNE.zonen.has(this.K.zoneBei(sp.x, sp.z).id);
+    }
+    drohneFlieg(zx, zz, v) {
+      const d = this.drohne, dx = zx - d.x, dz = zz - d.z, l = Math.hypot(dx, dz);
+      if (l < 0.05) return true;
+      const s = Math.min(l, v * DT);
+      d.x += dx / l * s; d.z += dz / l * s;
+      d.r += winkelDiff(d.r, Math.atan2(dx, dz)) * Math.min(1, DT * 4);
+      return l < 0.3;
+    }
+    drohneKaputt(wer) {
+      const d = this.drohne;
+      d.zust = 'kaputt'; d.ziel = null; d.bis = this.zeit + DROHNE.kaputtS; d.hp = 0;
+      this.ev({ art:'drohneKaputt', x:d.x, z:d.z, e:d.e });
+      this.meldung((wer ? wer + ' hat die Wachdrohne vom Himmel geholt!' : 'Die Wachdrohne ist abgestürzt!') + ' Ersatz kommt in einer Minute.');
+      this.geaendert();
+    }
+    drohneTakt() {
+      const d = this.drohne, t = this.zeit;
+      if (d.zust === 'kaputt') {
+        if (t < d.bis) return;
+        Object.assign(d, { x:DROHNE.heimX, z:DROHNE.heimZ, e:0, zust:'ruht', hp:DROHNE.hp, ziel:null });
+        this.geaendert();
+      }
+      const alarm = this.alarm.stufe >= 2;
+      if (d.zust === 'ruht') {
+        if (!alarm) return;
+        d.zust = 'flug'; d.zx = this.alarm.x; d.zz = this.alarm.z; d.e = 0;
+        this.ev({ art:'drohneStart', x:d.x, z:d.z });
+        this.meldung('🚁 Die Wachdrohne steigt auf!');
+        this.geaendert();
+      }
+      if (d.zust === 'heim') {
+        if (alarm) { d.zust = 'flug'; d.zx = this.alarm.x; d.zz = this.alarm.z; }
+        else if (this.drohneFlieg(DROHNE.heimX, DROHNE.heimZ, DROHNE.flug)) { d.zust = 'ruht'; d.e = 0; this.geaendert(); }
+        return;
+      }
+      // Suchen: Wer im Lichtkegel steht oder gesucht und nah ist, wird verfolgt
+      if (d.zust === 'flug' && this.tick % 4 === 0) {
+        for (const sp of this.spieler.values()) {
+          if (!this.drohneSichtbar(sp)) continue;
+          const l = dist(sp.x, sp.z, d.x, d.z);
+          if (l < DROHNE.licht + 0.6 || (sp.gesuchtBis > t && l < 14)) { d.zust = 'jagd'; d.ziel = sp.id; d.verloren = 0; d.ruf = 0; this.ev({ art:'drohneSieht', an:sp.id, x:sp.x, z:sp.z }); this.geaendert(); break; }
+        }
+      }
+      if (d.zust === 'flug') {
+        if (!alarm) { d.zust = 'heim'; this.geaendert(); return; }
+        // Erst zum Alarmort, dann darum kreisen
+        d.kreis += DT * 0.45;
+        const ax = this.alarm.x, az = this.alarm.z;
+        if (dist(d.zx, d.zz, ax, az) > 0.5) { d.zx = ax; d.zz = az; }
+        this.drohneFlieg(ax + Math.sin(d.kreis) * 6, az + Math.cos(d.kreis) * 6, DROHNE.flug);
+        return;
+      }
+      if (d.zust === 'jagd') {
+        const sp = this.spieler.get(d.ziel);
+        if (!sp || !this.drohneSichtbar(sp)) {
+          d.verloren += DT;
+          if (sp) { d.zx = sp.x; d.zz = sp.z; }
+          if (d.verloren > 3) { d.zust = alarm ? 'flug' : 'heim'; d.ziel = null; this.geaendert(); }
+          return;
+        }
+        d.verloren = 0; d.e = sp.e;
+        this.drohneFlieg(sp.x, sp.z, DROHNE.jagd);
+        if (dist(sp.x, sp.z, d.x, d.z) < DROHNE.licht) {
+          // Im Licht: gesucht, Alarm bleibt an, Wärter bekommen die Position
+          sp.gesuchtBis = Math.max(sp.gesuchtBis, t + 10);
+          this.alarm.x = sp.x; this.alarm.z = sp.z; this.alarm.bis = Math.max(this.alarm.bis, t + 15);
+          for (const g of this.waerter) if (g.zustand === 'jagd' && g.ziel === sp.id) { g.lx = sp.x; g.lz = sp.z; g.nichtGesehen = 0; }
+          if (sp.e === 0 && t >= d.ruf) {
+            d.ruf = t + 3;
+            const frei = this.waerter.filter(g => g.zustand !== 'ko' && g.zustand !== 'jagd' && g.zustand !== 'reparieren')
+              .sort((a, b) => dist(a.x, a.z, sp.x, sp.z) - dist(b.x, b.z, sp.x, sp.z)).slice(0, 2);
+            for (const g of frei) if (dist(g.x, g.z, sp.x, sp.z) < 45) this.jagen(g, sp);
+          }
+        }
+      }
+    }
+
     /* ---------- Mithäftlinge (Statisten) ---------- */
     insassenAufstellen() {
       const tiere = ['hund', 'katze', 'ziege', 'maus', 'otter', 'hund', 'katze'];
@@ -976,7 +1078,7 @@
       return {
         v:this.version, t:r2(this.zeit), dauer:this.dauer, phase:this.phase, modus:this.modus,
         strom:this.strom, tore:this.toreOffen, alarm:this.alarm.stufe, ax:r2(this.alarm.x), az:r2(this.alarm.z),
-        sp:[...this.spieler.values()].map(s => ({ id:s.id, name:s.name, tier:s.tier, team:s.team, hp:Math.max(0, Math.round(s.hp)), inv:s.inv, hand:s.hand,
+        sp:[...this.spieler.values()].map(s => ({ id:s.id, name:s.name, tier:s.tier, hut:s.hut, team:s.team, hp:Math.max(0, Math.round(s.hp)), inv:s.inv, hand:s.hand,
           uni:s.uniform, z:s.zustand, bis:r2(s.bis), e:s.e, fz:s.fz, weg:s.abwesend, gesucht:s.gesuchtBis > this.zeit,
           akt:s.aktion ? { art:s.aktion.art, text:s.aktion.text, dauer:s.aktion.dauer, t:r2(s.aktion.t) } : null,
           frei:s.frei, gefasst:s.gefasst, tp:s.tp })),
@@ -995,11 +1097,13 @@
         s:[...this.spieler.values()].filter(s => s.zustand !== 'frei').map(s => [s.id, r2(s.x), r2(s.z), r2(s.r), s.e, s.zustand === 'ko' ? 4 : s.aktion ? 5 : s.anim, s.tp]),
         w:this.waerter.map(g => [r2(g.x), r2(g.z), r2(g.r), g.anim, g.zustand === 'jagd' ? 2 : g.zustand === 'pruefen' ? 1 : 0, g.karte ? 1 : 0]),
         n:this.insassen.map(n => [r2(n.x), r2(n.z), r2(n.r), n.anim]),
-        van:[r2(this.van.x), r2(this.van.z), r2(this.van.r), r2(this.van.v)]
+        van:[r2(this.van.x), r2(this.van.z), r2(this.van.r), r2(this.van.v)],
+        // Drohne: x, z, Richtung, Zustand (0 ruht, 1 fliegt, 2 jagt, 4 kaputt), Ebene
+        d:[r2(this.drohne.x), r2(this.drohne.z), r2(this.drohne.r), { ruht:0, heim:1, flug:1, jagd:2, kaputt:4 }[this.drohne.zust], this.drohne.e]
       };
     }
   }
 
-  return { TAKT, DT, MAX_SPIELER, TIERE, TIER_NAMEN, MODI, ITEMS, UNIKAT, TEMPO, RADIUS, VAN, LICHT_R,
+  return { TAKT, DT, MAX_SPIELER, TIERE, TIER_NAMEN, MODI, HUETE, HUT_WEG, hutOk, ITEMS, UNIKAT, TEMPO, RADIUS, VAN, LICHT_R, DROHNE,
     Spiel, frei, bewegen, vanSchritt, vanPunkte, scheinwerfer, moeglich, pfad, hat };
 });

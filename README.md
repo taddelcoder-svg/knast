@@ -14,6 +14,13 @@ Gefängnisausbruch im Browser (Prinzip wie Cuffbust, eigener Name und eigene Fig
 - **Heli**: Schlüssel im Direktorbüro (rote Tür), Start auf dem Dach, bis zu 4 Leute
 - **Tore**: roter Knopf in der Wachstube öffnet beide Tore 15 s
 
+## Extras
+
+- **Wachdrohne**: steigt bei Alarm von der Wachstube auf, sucht mit Scheinwerfer Hof, Todesstreifen, Torbereich und Dach ab. Wer im Licht steht, ist gesucht und die zwei nächsten Wärter kommen. Drinnen, im Tunnel oder in der Lüftung verliert sie dich. Wenn sie tief über dir hängt: 3 Fausthiebe (2 mit Hammer) oder Sprengstoff holen sie runter, Ersatz nach 60 s
+- **Hüte**: jeder der 9 Fluchtwege schaltet einen Hut frei (Tunnel → Bauhelm, Lüftung → Mütze, Seil → Kopftuch, Zaun → Cap, Sprengloch → Zylinder, Tor → Cowboyhut, Personaltür → Sonnenbrille, Van → Partyhut, Heli → Fliegerhaube), alle neun → Krone. Gemerkt im Browser (`knastknacker.bl`), online sehen alle deinen Hut
+- **Ausbruch-Feier**: Feuerwerk, Kamerafahrt um die jubelnde Figur, neue Hüte auch auf dem Endbildschirm
+- **Alarm**: rote Rundumleuchten auf den Gebäuden, das Licht wird rot
+
 Modi: jeder für sich, Banden (2er), alle zusammen (kein Prügeln untereinander). Rundenzeit 10/15/20 Minuten.
 
 ## Technik

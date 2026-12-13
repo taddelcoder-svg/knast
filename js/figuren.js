@@ -263,7 +263,17 @@
       const m = stoff(an ? UNIFORM : OVERALL, 0.72);
       g.traverse(c => { if (c.isMesh && (c.material === mKleid || c.material === stoff(UNIFORM, 0.72) || c.material === stoff(OVERALL, 0.72))) c.material = m; });
       muetze.visible = an;
+      hutZeigen();
     };
+    // Hut (freigeschaltet durch Fluchtwege); die Wärtermütze in Uniform geht vor
+    let hutArt = null, hutObj = null;
+    g.setHut = art2 => {
+      art2 = art2 && art2 !== 'keiner' && !wache ? art2 : null;
+      if (art2 === hutArt) return; hutArt = art2;
+      if (hutObj) { kopf.remove(hutObj); hutObj = null; }
+      if (art2) { hutObj = hut(art2); kopf.add(hutObj); hutObj.visible = !uni; }
+    };
+    const hutZeigen = () => { if (hutObj) hutObj.visible = !uni; };
     // Gegenstand in der rechten Hand
     let haltArt = null, anker = null;
     g.halte = art2 => {
@@ -292,6 +302,7 @@
       if (anim === 3 && schlag <= 0) schlag = 0.32;
       if (schlag > 0) { schlag -= dt; a1 = -1.55; k.rotation.y = -0.25; } else k.rotation.y = 0;
       if (anim === 6) { beine[0].rotation.x = beine[1].rotation.x = -1.4; a0 = a1 = -0.5; }
+      if (anim === 7) { a0 = -2.9 + Math.sin(zeit * 9) * 0.25; a1 = -2.9 - Math.sin(zeit * 9) * 0.25; k.position.y = Math.abs(Math.sin(zeit * 6)) * 0.14; }   // jubeln
       arme[0].rotation.x += (a0 - arme[0].rotation.x) * Math.min(1, dt * 14);
       arme[1].rotation.x += (a1 - arme[1].rotation.x) * Math.min(1, dt * 18);
       // k.o.: umfallen
@@ -306,6 +317,82 @@
       for (const l of kopf.lider) l.scale.y = Math.max(0.001, zu * 1.05);
     };
     return g;
+  }
+
+  /* ---------- Hüte (auf dem Kopf, Ursprung = Kopfmitte; Scheitel bei y≈0.17) ---------- */
+  function hut(art) {
+    const h = new T.Group(); h.position.set(0, 0.17, -0.01); h.rotation.x = -0.08;
+    const glanz = c => stoff(c, 0.35, 0.2);
+    switch (art) {
+      case 'helm': {   // Bauarbeiterhelm (Tunnel)
+        const s = K(0.235, glanz(0xf6c21c), 0, 0, 0, 20); s.scale.set(1, 0.62, 1.05); h.add(s);
+        const r = Z(0.27, 0.27, 0.02, glanz(0xf6c21c), 0, -0.02, 0.02, 20); r.scale.z = 1.15; h.add(r);
+        h.add(B(0.04, 0.05, 0.42, glanz(0xe0ae10), 0, 0.12, 0));
+        const lampe = Z(0.045, 0.045, 0.05, new T.MeshBasicMaterial({ color:0xfff6c0 }), 0, 0.06, 0.23, 12); lampe.rotation.x = Math.PI / 2; h.add(lampe);
+        break;
+      }
+      case 'muetze': { // Strickmütze mit Bommel (Lüftung)
+        const s = K(0.225, stoff(0x26408c, 0.95), 0, 0.02, 0, 18); s.scale.set(1, 0.8, 1); h.add(s);
+        h.add(Z(0.235, 0.235, 0.07, stoff(0xe9e4d8, 0.95), 0, -0.04, 0, 20));
+        h.add(K(0.07, stoff(0xe9e4d8, 0.95), 0, 0.2, 0, 10));
+        break;
+      }
+      case 'tuch': {   // Piraten-Kopftuch (Seil)
+        const s = K(0.228, stoff(0xc62828, 0.8), 0, -0.01, 0, 18); s.scale.set(1, 0.55, 1.02); h.add(s);
+        for (let i = 0; i < 5; i++) h.add(K(0.022, stoff(0xffffff, 0.8), Math.sin(i * 1.3) * 0.16, 0.05, Math.cos(i * 1.3) * 0.16, 6));
+        const k1 = K(0.05, stoff(0xc62828, 0.8), 0, -0.02, -0.23, 8); h.add(k1);
+        const z1 = B(0.05, 0.14, 0.02, stoff(0xc62828, 0.8), 0.04, -0.1, -0.24); z1.rotation.z = 0.3; h.add(z1);
+        break;
+      }
+      case 'cap': {    // Baseballcap (Zaun)
+        const s = K(0.226, stoff(0x1e88e5, 0.7), 0, -0.01, 0, 18); s.scale.set(1, 0.58, 1); h.add(s);
+        const schirm = Z(0.17, 0.17, 0.018, stoff(0x1565c0, 0.7), 0, -0.03, 0.21, 16); schirm.scale.set(1, 1, 0.75); h.add(schirm);
+        h.add(K(0.025, stoff(0x0d47a1, 0.7), 0, 0.12, 0, 8));
+        break;
+      }
+      case 'zylinder': { // Zylinder (Sprengloch)
+        h.add(Z(0.3, 0.3, 0.02, stoff(0x151517, 0.5), 0, -0.01, 0, 20));
+        h.add(Z(0.17, 0.18, 0.32, stoff(0x151517, 0.5), 0, 0.15, 0, 20));
+        h.add(Z(0.182, 0.182, 0.05, stoff(0xb71c1c, 0.6), 0, 0.03, 0, 20));
+        break;
+      }
+      case 'cowboy': { // Cowboyhut (Tor)
+        const r = Z(0.38, 0.38, 0.02, stoff(0x8d5a2b, 0.8), 0, 0, 0, 22); r.scale.z = 0.85; h.add(r);
+        for (const s of [-1, 1]) { const k1 = B(0.14, 0.02, 0.5, stoff(0x8d5a2b, 0.8), s * 0.3, 0.05, 0); k1.rotation.z = s * 0.6; h.add(k1); }
+        const kr = Z(0.16, 0.2, 0.2, stoff(0x8d5a2b, 0.8), 0, 0.1, 0, 18); kr.scale.z = 0.9; h.add(kr);
+        h.add(Z(0.202, 0.202, 0.035, stoff(0x3e2512, 0.7), 0, 0.03, 0, 18));
+        break;
+      }
+      case 'brille': { // Sonnenbrille (Personaltür)
+        const glas = stoff(0x0a0a0c, 0.1, 0.8);
+        for (const s of [-1, 1]) { const l = Z(0.065, 0.065, 0.02, glas, s * 0.085, -0.2, 0.22, 16); l.rotation.x = Math.PI / 2; h.add(l); }
+        h.add(B(0.07, 0.015, 0.015, glas, 0, -0.19, 0.225));
+        for (const s of [-1, 1]) h.add(B(0.012, 0.012, 0.2, glas, s * 0.15, -0.19, 0.13));
+        break;
+      }
+      case 'party': {  // Partyhut (Van)
+        const k1 = M(geo('ConeGeometry', 0.12, 0.34, 16), stoff(0xff4fa3, 0.6), 0.03, 0.15, 0); k1.rotation.z = -0.15; h.add(k1);
+        for (let i = 0; i < 3; i++) h.add(K(0.022, stoff([0xffeb3b, 0x40c4ff, 0x76ff03][i], 0.6), 0.03 + Math.sin(i * 2.1) * 0.08 - i * 0.01, 0.07 + i * 0.07, Math.cos(i * 2.1) * 0.08, 6));
+        h.add(K(0.04, stoff(0xffeb3b, 0.6), -0.02, 0.33, 0, 8));
+        break;
+      }
+      case 'pilot': {  // Fliegerhaube mit Brille (Heli)
+        const s = K(0.235, stoff(0x6d4c2f, 0.85), 0, -0.02, 0, 18); s.scale.set(1, 0.7, 1.03); h.add(s);
+        for (const s2 of [-1, 1]) { const o = B(0.07, 0.16, 0.05, stoff(0x6d4c2f, 0.85), s2 * 0.22, -0.12, 0); h.add(o); }
+        const band = Z(0.236, 0.236, 0.04, stoff(0x222222, 0.6), 0, 0.02, 0, 20); band.rotation.x = 0.25; h.add(band);
+        for (const s2 of [-1, 1]) { const b = Z(0.055, 0.055, 0.04, stoff(0x9fd3ff, 0.1, 0.5), s2 * 0.08, 0.06, 0.2, 14); b.rotation.x = Math.PI / 2 - 0.4; h.add(b); }
+        break;
+      }
+      case 'krone': {  // Krone (alle 9 Wege)
+        const gold = stoff(0xffc83a, 0.25, 0.9);
+        h.add(Z(0.17, 0.17, 0.1, gold, 0, 0.04, 0, 20));
+        for (let i = 0; i < 8; i++) { const w = i / 8 * Math.PI * 2; const z1 = M(geo('ConeGeometry', 0.04, 0.12, 6), gold, Math.sin(w) * 0.16, 0.14, Math.cos(w) * 0.16); h.add(z1); }
+        for (let i = 0; i < 4; i++) { const w = i / 4 * Math.PI * 2; h.add(K(0.025, stoff([0xe53935, 0x1e88e5, 0x43a047, 0xab47bc][i], 0.2, 0.3), Math.sin(w) * 0.172, 0.05, Math.cos(w) * 0.172, 8)); }
+        break;
+      }
+    }
+    h.traverse(c => { if (c.isMesh) c.castShadow = true; });
+    return h;
   }
 
   /* ---------- Gegenstände (Länge ~0.5 m, liegen auf y=0) ---------- */

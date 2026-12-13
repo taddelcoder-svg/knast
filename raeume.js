@@ -50,7 +50,7 @@ function raeume({ jetzt = () => Date.now(), seed = () => crypto.randomBytes(4).r
     m.raum = raum;
     raum.mitglieder.set(m.id, m);
     if (!raum.host || !raum.mitglieder.has(raum.host) || !raum.mitglieder.get(raum.host).transport) raum.host = m.id;
-    if (raum.spiel) { raum.spiel.spielerHinzu(m.id, m.name, m.tier); raum.spiel.abwesend(m.id, false); }
+    if (raum.spiel) { raum.spiel.spielerHinzu(m.id, m.name, m.tier, m.hut); raum.spiel.abwesend(m.id, false); }
     raumSenden(raum);
     zustandSenden(raum);
   }
@@ -79,7 +79,7 @@ function raeume({ jetzt = () => Date.now(), seed = () => crypto.randomBytes(4).r
   }
   function starten(raum) {
     raum.spiel = new L.Spiel({ seed:seed(), modus:raum.einst.modus, dauer:raum.einst.dauer });
-    for (const m of online(raum)) raum.spiel.spielerHinzu(m.id, m.name, m.tier);
+    for (const m of online(raum)) raum.spiel.spielerHinzu(m.id, m.name, m.tier, m.hut);
     raum.phase = 'spiel';
     raumSenden(raum);
     zustandSenden(raum);
@@ -87,7 +87,7 @@ function raeume({ jetzt = () => Date.now(), seed = () => crypto.randomBytes(4).r
 
   /* ---------- Verbindungen ---------- */
   function verbinden(transport) {
-    let m = { id:'m' + (naechsteId++), token:crypto.randomBytes(12).toString('hex'), name:'Gast', tier:'loewe', transport, raum:null, weg:null };
+    let m = { id:'m' + (naechsteId++), token:crypto.randomBytes(12).toString('hex'), name:'Gast', tier:'loewe', hut:'keiner', transport, raum:null, weg:null };
     let hallo = false;
     const nachricht = roh => {
       let d; try { d = JSON.parse(roh); } catch (_) { return; }
@@ -95,7 +95,7 @@ function raeume({ jetzt = () => Date.now(), seed = () => crypto.randomBytes(4).r
       if (d.t === 'hallo') {
         if (hallo) return;
         hallo = true;
-        m.name = nameOk(d.name); m.tier = tierOk(d.tier);
+        m.name = nameOk(d.name); m.tier = tierOk(d.tier); m.hut = L.hutOk(d.hut);
         // Wiederverbinden mit Token
         if (d.token && d.raum && liste.has(String(d.raum).toUpperCase())) {
           const raum = liste.get(String(d.raum).toUpperCase());
@@ -126,6 +126,7 @@ function raeume({ jetzt = () => Date.now(), seed = () => crypto.randomBytes(4).r
         case 'ich': {
           if (d.name != null) m.name = nameOk(d.name);
           if (d.tier != null) { const t = tierOk(d.tier); if (!raum || !mitglieder(raum).some(x => x !== m && x.tier === t)) m.tier = t; }
+          if (d.hut != null) { m.hut = L.hutOk(d.hut); if (raum && raum.spiel && raum.spiel.spieler.has(m.id)) raum.spiel.spielerHinzu(m.id, m.name, m.tier, m.hut); }
           if (raum) {  raumSenden(raum); }
           return;
         }

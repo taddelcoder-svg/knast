@@ -40,6 +40,11 @@
     piep:() => ton(1400, 0.05, 'square', 0.12),
     frei:() => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => ton(f, 0.25, 'triangle', 0.25), i * 120)),
     gefasst:() => [392, 330, 262].forEach((f, i) => setTimeout(() => ton(f, 0.3, 'triangle', 0.25), i * 180)),
+    drohne:() => { ton(220, 0.5, 'sawtooth', 0.12, 440); setTimeout(() => ton(440, 0.4, 'sawtooth', 0.1, 330), 400); },
+    erfasst:() => [0, 1, 2].forEach(i => setTimeout(() => ton(2200, 0.07, 'square', 0.14), i * 110)),
+    ding:() => { ton(1320, 0.08, 'triangle', 0.18); },
+    feuerwerk:() => { for (let i = 0; i < 5; i++) setTimeout(() => { ton(900 + Math.random() * 600, 0.5, 'sine', 0.08, 200); setTimeout(() => knall(0.5, 3000, 0.45), 520); }, i * 380); },
+    fanfare:() => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => setTimeout(() => ton(f, i === 6 ? 0.6 : 0.18, 'triangle', 0.24), i * 120)),
     sirene(ein) {
       if (!ctx) return;
       if (ein && an && !sirene) {

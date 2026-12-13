@@ -41,6 +41,17 @@
   .tier { padding:8px 4px; display:flex; flex-direction:column; align-items:center; background:#14171c; border:2px solid transparent; }
   .tier span { font-size:30px; line-height:1.1; } .tier small { font-size:13px; color:var(--leise); }
   .tier.an { border-color:var(--orange); background:#2a1d12; }
+  .huete { grid-template-columns:repeat(6, 1fr); }
+  .huete .tier span { font-size:24px; }
+  .tier.zu { opacity:.38; filter:grayscale(1); cursor:help; }
+  .tier.zu span { position:relative; } .tier.zu span::after { content:'🔒'; position:absolute; right:-10px; bottom:-4px; font-size:13px; filter:none; }
+  .eHuete { margin:4px 0 14px; padding:12px 14px; border-radius:12px; background:linear-gradient(90deg, rgba(255,122,26,.18), rgba(64,196,255,.12)); border:1px solid rgba(255,176,106,.4); font-weight:700; font-size:18px; }
+  .eHuete span { font-size:26px; vertical-align:middle; margin-right:4px; }
+  .hutZahl { color:var(--orange2); font-weight:700; margin-left:6px; }
+  .hutTipp { margin:8px 0 0; font-size:13px; color:var(--leise); min-height:1.3em; }
+  #gross_text.feier b { background:linear-gradient(90deg, #ffd34d, #ff7a1a, #ff4fa3, #40c4ff, #ffd34d); background-size:200% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; text-shadow:none; filter:drop-shadow(0 4px 18px rgba(0,0,0,.7)); animation:regenbogen 1.5s linear infinite; }
+  #gross_text.feier small { display:block; margin-top:6px; font-weight:700; text-shadow:0 2px 10px #000; }
+  @keyframes regenbogen { to { background-position:-200% 0; } }
   .knoepfe { display:grid; gap:10px; margin-top:16px; }
   .zeile { display:flex; gap:8px; } .zeile input { flex:1; text-transform:uppercase; letter-spacing:.2em; }
   .klein { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
@@ -165,6 +176,9 @@
         <input id="name" maxlength="16" placeholder="z. B. Löffel-Larry" autocomplete="off">
         <label>Tier</label>
         <div class="tiere" id="tiere"></div>
+        <label>Hut <span class="hutZahl" id="hutZahl"></span></label>
+        <div class="tiere huete" id="huete"></div>
+        <p class="hutTipp" id="hutTipp">Jeder Fluchtweg schaltet einen Hut frei. Alle neun: die Krone.</p>
       </div>
       <div class="kasten">
         <h2>Ausbruch</h2>
@@ -287,6 +301,7 @@
   <div class="innen">
     <h1 id="eTitel" style="font-size:clamp(34px,7vw,64px)">Ende</h1>
     <div class="kasten"><table><tbody id="eListe"></tbody></table>
+      <div id="eHuete" class="eHuete" hidden></div>
       <div class="zeile"><button id="eNochmal" class="haupt" style="flex:1">Nochmal ausbrechen</button><button id="eMenu" style="flex:1">Zum Menü</button></div>
     </div>
   </div>
@@ -294,6 +309,7 @@
 
 <div id="hinweis" hidden></div>
 
+<script src="/js/bestenliste.js"></script>
 <script src="/vendor/three.min.js"></script>
 <script src="/js/karte.js"></script>
 <script src="/js/logik.js"></script>

@@ -44,3 +44,22 @@ test('Raum erstellen, beitreten, starten, bewegen, Ereignisse', () => {
   const chat = b.post.filter(d => d.t === 'ev').flatMap(d => d.e).find(e => e.art === 'chat');
   assert.strictEqual(chat.text, 'Los gehts b');
 });
+
+test('Hüte kommen online bei allen an, auch beim Wechsel mitten im Spiel', async () => {
+  const R = raeume({ seed:() => 7 });
+  const a = klient(R), b = klient(R);
+  a.schick({ t:'hallo', name:'Ana', tier:'fuchs', hut:'cowboy' });
+  b.schick({ t:'hallo', name:'Ben', tier:'hase', hut:'quatsch' });
+  a.schick({ t:'neu', einst:{ modus:'jeder', dauer:600 } });
+  b.schick({ t:'beitreten', code:a.letzte.raum.code });
+  a.schick({ t:'start' });
+  R.takt();
+  const hutVon = (k, name) => k.letzte.z.z.sp.find(s => s.name === name).hut;
+  assert.strictEqual(hutVon(b, 'Ana'), 'cowboy');
+  assert.strictEqual(hutVon(a, 'Ben'), 'keiner');
+  b.schick({ t:'ich', hut:'krone' });
+  await new Promise(r => setTimeout(r, 160));   // Zustand geht höchstens alle 140 ms raus
+  R.takt();
+  assert.strictEqual(hutVon(a, 'Ben'), 'krone');
+  assert.ok(Array.isArray(a.letzte.pos.p.d) && a.letzte.pos.p.d.length === 5, 'Drohne in den Positionen');
+});

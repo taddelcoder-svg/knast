@@ -14,9 +14,48 @@
   const touch = matchMedia('(pointer: coarse)').matches || istIpad || new URLSearchParams(location.search).get('touch') === '1';
 
   /* ---------- Einstellungen ---------- */
-  let einst = { name:'', tier:'fuchs', modus:'jeder', dauer:900, grafik:touch ? 'mittel' : 'hoch', ton:true, empf:1 };
+  let einst = { name:'', tier:'fuchs', hut:'keiner', modus:'jeder', dauer:900, grafik:touch ? 'mittel' : 'hoch', ton:true, empf:1 };
   try { Object.assign(einst, JSON.parse(localStorage.getItem(SPEICHER) || '{}')); } catch (_) { /* egal */ }
   const merken = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(einst)); } catch (_) { /* egal */ } };
+
+  /* ---------- Bestenliste (zentraler Dienst, js/bestenliste.js) ---------- */
+  // Eigene Zaehler im Browser (knastknacker.bl), gezaehlt am Rundenende (zeigeEnde).
+  function blWerte() { let o = {}; try { o = JSON.parse(localStorage.getItem('knastknacker.bl') || '{}') || {}; } catch (_) { /* leer */ } return Object.assign({ runden:0, ausbrueche:0, schnell:0, gefasst:0, wege:[] }, o); }
+  function blEnde(e) {
+    if (!e) return;
+    const w = blWerte();
+    w.runden++; w.gefasst += e.gefasst | 0;
+    if (e.frei != null) {
+      w.ausbrueche++;
+      if (!w.schnell || e.frei < w.schnell) w.schnell = Math.round(e.frei * 10) / 10;
+      for (const weg of e.wege || []) if (!w.wege.includes(weg)) w.wege.push(weg);
+    }
+    try { localStorage.setItem('knastknacker.bl', JSON.stringify(w)); } catch (_) { /* egal */ }
+    if (window.Bestenliste) window.Bestenliste.melde();
+  }
+  function blDaten() {
+    const w = blWerte();
+    return { skill:{ ausbrueche:w.ausbrueche, schnell:w.schnell, wege:w.wege.length, gefasst:w.gefasst, runden:w.runden },
+      fort:{ wert:70 * Math.min(9, w.wege.length) / 9 + 30 * Math.min(1, w.ausbrueche / 10), text:w.wege.length + '/9 Fluchtwege · ' + w.ausbrueche + ' Ausbrüche' } };
+  }
+  /* ---------- Hüte: freigeschaltet durch Fluchtwege (gemerkt in knastknacker.bl.wege) ---------- */
+  const HUT_INFO = { keiner:['🚫', 'Ohne'], helm:['⛑️', 'Bauhelm'], muetze:['🧶', 'Mütze'], tuch:['🏴‍☠️', 'Kopftuch'], cap:['🧢', 'Cap'], zylinder:['🎩', 'Zylinder'],
+    cowboy:['🤠', 'Cowboyhut'], brille:['😎', 'Sonnenbrille'], party:['🥳', 'Partyhut'], pilot:['✈️', 'Fliegerhaube'], krone:['👑', 'Krone'] };
+  const ALLE_WEGE = Object.values(L.HUT_WEG);
+  function hutFrei(h, wege) {
+    wege = wege || blWerte().wege;
+    if (h === 'keiner') return true;
+    if (h === 'krone') return ALLE_WEGE.every(w => wege.includes(w));
+    return wege.includes(L.HUT_WEG[h]);
+  }
+  const hutTipp = h => (h === 'krone' ? 'Brich auf allen 9 Wegen aus' : 'Brich einmal über „' + L.HUT_WEG[h] + '“ aus');
+  // Neue Fluchtwege merken; gibt die dadurch neu freigeschalteten Hüte zurück
+  function wegeMerken(neu) {
+    const w = blWerte(), vorher = L.HUETE.filter(h => hutFrei(h, w.wege));
+    for (const x of neu) if (!w.wege.includes(x)) w.wege.push(x);
+    try { localStorage.setItem('knastknacker.bl', JSON.stringify(w)); } catch (_) { /* egal */ }
+    return L.HUETE.filter(h => hutFrei(h, w.wege) && !vorher.includes(h));
+  }
   TON.an(einst.ton);
 
   /* ---------- Renderer ---------- */
@@ -67,14 +106,14 @@
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(proto + '//' + location.host + '/ws');
     let sitzung = null; try { sitzung = JSON.parse(sessionStorage.getItem(SITZUNG) || 'null'); } catch (_) { /* egal */ }
-    ws.onopen = () => { ws.send(JSON.stringify({ t:'hallo', name:einst.name, tier:einst.tier, token:sitzung && sitzung.token, raum:sitzung && sitzung.raum })); if (beiOffen) beiOffen(); };
+    ws.onopen = () => { ws.send(JSON.stringify({ t:'hallo', name:einst.name, tier:einst.tier, hut:einst.hut, token:sitzung && sitzung.token, raum:sitzung && sitzung.raum })); if (beiOffen) beiOffen(); };
     ws.onmessage = m => { let d; try { d = JSON.parse(m.data); } catch (_) { return; } empfang(d); };
     ws.onclose = () => { if (netz && netz.ws === ws) { netz = null; if (modus !== 'menu') { hinweis('Verbindung weg – lade neu, um weiterzumachen.'); } } };
     return { ws, senden:d => { if (ws.readyState === 1) ws.send(JSON.stringify(d)); }, schliessen:() => { try { ws.close(); } catch (_) { /* egal */ } } };
   }
   function lokal() {
     const spiel = new L.Spiel({ seed:Math.random() * 1e9 >>> 0, modus:'jeder', dauer:einst.dauer });
-    spiel.spielerHinzu('ich', einst.name || 'Ich', einst.tier);
+    spiel.spielerHinzu('ich', einst.name || 'Ich', einst.tier, einst.hut);
     du = 'ich';
     let v = -1, naechster = performance.now(), aktiv = true;
     function eins() {
@@ -129,7 +168,7 @@
     szene.fog = new T.FogExp2(0x141a2a, 0.012);
     S = { K:KA.neu(), items:[], strom:true, toreOffen:false, seile:[false, false], van:{ x:KA.OBJ.van.x, z:KA.OBJ.van.z, r:KA.OBJ.van.r, sitze:[], fahrer:null, weg:false }, heli:{ x:KA.OBJ.heli.x, z:KA.OBJ.heli.z, sitze:[], startBis:0, weg:false }, aeN:0, tunN:0, git:'' };
     welt = KKW.bauen(szene, S.K, { grafik:einst.grafik });
-    Z = null; ich = null; pos = null; fahr = null; zuschauer = 0;
+    Z = null; ich = null; pos = null; fahr = null; zuschauer = 0; feierAus(); neueHuete.length = 0;
     karteBasis = null;
     $('feed').innerHTML = '';
     if (!touch) $('klick').hidden = false;
@@ -188,7 +227,7 @@
       case 'knueppel': if (nah(e.x, e.z, 20)) TON.treffer(); if (e.an === du) { wackeln = 0.3; blitzRot(); } break;
       case 'ko': if (e.id === du) feed('Du bist k.o. und hast alles fallen lassen!'); break;
       case 'gefasst': if (e.id === du) { TON.gefasst(); } break;
-      case 'frei': if (e.id === du) { TON.frei(); grossText('ENTKOMMEN!', 'Du bist draußen. Schau den anderen zu (Klick wechselt).'); } else TON.piep(); break;
+      case 'frei': if (e.id === du) feierStart(e); else TON.piep(); break;
       case 'boom': welt.explosion(e.x, e.z); TON.boom(); { const d = Math.hypot(e.x - me.x, e.z - me.z); wackeln = Math.max(wackeln, Math.max(0, 1.2 - d / 30)); } break;
       case 'krach': welt.explosion(e.x, e.z); TON.krach(); break;
       case 'zuender': TON.piep(); break;
@@ -199,9 +238,34 @@
       case 'nein': if (e.an === du) TON.nein(); break;
       case 'strom': feed(e.an ? '💡 Strom wieder da' : '⚡ Stromausfall!'); break;
       case 'wacheKo': if (nah(e.x, e.z, 25)) TON.treffer(); break;
+      case 'drohneStart': TON.drohne(); break;
+      case 'drohneSieht': if (e.an === du) { TON.erfasst(); blitzRot(); hinweis('🚁 Die Drohne hat dich im Licht! Rein ins Gebäude – oder hau sie runter (Schlag, wenn sie tief fliegt).'); } break;
+      case 'drohneTreffer': if (nah(e.x, e.z, 25)) { TON.ding(); welt.funken(e.x, (e.e === 3 ? 6.2 : 0) + 2.6, e.z, 8, 0xffd080); } break;
+      case 'drohneKaputt': if (nah(e.x, e.z, 40)) { TON.krach(); welt.funken(e.x, (e.e === 3 ? 6.2 : 0) + 2.6, e.z, 30, 0xffa040); } break;
       case 'ende': break;
     }
   }
+  // Ausbruch feiern: Feuerwerk, Kamerafahrt um die jubelnde Figur, dann neue Hüte zeigen
+  let feier = null;
+  const neueHuete = [];   // in dieser Runde freigeschaltet (fürs Ende)
+  function feierStart(e) {
+    const wege = e.wege || [];
+    feier = { bis:performance.now() + 7000, x:me.x, z:me.z, e:me.e, fz:ich && ich.fz, start:performance.now(), naechste:0, yaw:yaw };
+    TON.frei(); setTimeout(() => TON.fanfare(), 450); setTimeout(() => TON.feuerwerk(), 900);
+    const t = Z ? Z.t : 0, fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+    const g = $('gross_text'); g.classList.add('feier');
+    grossText('ENTKOMMEN!', fmt(t) + ' · ' + (wege.join(' + ') || 'zu Fuß'));
+    const neu = wegeMerken(wege).filter(h => h !== 'keiner');
+    neueHuete.push(...neu);
+    neu.forEach((h, i) => feierTimer.push(setTimeout(() => {
+      if (modus !== 'spiel') return;   // Runde schon vorbei: steht dann auf dem Endbildschirm
+      TON.nehmen(); g.classList.add('feier');
+      grossText('NEUER HUT!', HUT_INFO[h][0] + ' ' + HUT_INFO[h][1] + (h === 'krone' ? ' – alle 9 Fluchtwege geschafft!' : ' – für den Fluchtweg „' + L.HUT_WEG[h] + '“'));
+    }, 3800 + i * 3800)));
+    feierTimer.push(setTimeout(() => { g.classList.remove('feier'); }, 4000 + neu.length * 3800));
+  }
+  const feierTimer = [];
+  function feierAus() { feier = null; feierTimer.forEach(clearTimeout); feierTimer.length = 0; $('gross_text').classList.remove('feier', 'an'); }
   function naechsteWache(x, z) { let b = null, bd = 3; for (const w of wachen) { const d = Math.hypot(w.position.x - x, w.position.z - z); if (d < bd) { bd = d; b = w; } } return b; }
 
   /* ================= Eingabe ================= */
@@ -352,6 +416,7 @@
     let f = figuren.get(s.id);
     if (!f) {
       const fig = F.figur(s.tier, { nummer:100 + (s.name.length * 37 + s.tier.length * 11) % 900 });
+      fig.setHut(s.hut);
       szene.add(fig);
       const schild = namensschild(s.name, s.id === du);
       fig.add(schild); schild.position.y = 1.55;
@@ -456,9 +521,19 @@
         f.fig.animieren(dt, f.anim);
         f.fig.halte(s.inv[s.hand]);
         f.fig.setUniform(s.uni);
+        f.fig.setHut(s.hut);
         f.fig.setTeam(Z.modus === 'banden' ? TEAMFARBEN[s.team % TEAMFARBEN.length] : null);
         f.schild.visible = !selbst;
         ents.push({ x:f.x, z:f.z, ich:selbst, blau:selbst && s.inv.includes('keyblau'), rot:selbst && s.inv.includes('keyrot') });
+      }
+      // Eigene Figur bleibt während der Feier stehen und jubelt
+      const feiert = feier && performance.now() < feier.bis;
+      if (feiert && !feier.fz && figuren.has(du) && !da.has(du)) {
+        const f = figuren.get(du);
+        f.fig.visible = true; f.fig.position.set(feier.x, EBENE_Y[feier.e] || 0, feier.z);
+        f.r += winkel(f.r, Math.atan2(kamera.position.x - feier.x, kamera.position.z - feier.z)) * glatt;
+        f.fig.rotation.y = f.r; f.fig.animieren(dt, 7); f.schild.visible = false;
+        da.add(du);
       }
       for (const [id, f] of figuren) if (!da.has(id)) { szene.remove(f.fig); figuren.delete(id); }
       // Wärter
@@ -489,7 +564,7 @@
       vg.visible = !S.van.weg || Math.hypot(vg.position.x - 49.5, vg.position.z - 78) < 60;
       if (S.van.weg) { vg.position.z += dt * 14; }
     }
-    welt.update(dt, t, { ents, ich:me, toreOffen:S.toreOffen, blau:ich && ich.inv.includes('keyblau'), rot:ich && ich.inv.includes('keyrot'), heli:S.heli });
+    welt.update(dt, t, { ents, ich:me, toreOffen:S.toreOffen, blau:ich && ich.inv.includes('keyblau'), rot:ich && ich.inv.includes('keyrot'), heli:S.heli, drohne:pos ? pos.d : null });
     kameraSetzen(dt);
     welt.sicht(me, kamera);
     // Licht folgt
@@ -509,6 +584,18 @@
     wackeln = Math.max(0, wackeln - dt);
     const w = wackeln * 0.35;
     const zittern = () => (Math.random() - 0.5) * w;
+    // Feier: langsame Kamerafahrt um die eigene Figur, Feuerwerk am Himmel
+    if (feier && performance.now() < feier.bis) {
+      const a = (performance.now() - feier.start) / 1000;
+      // Mit Van oder Heli entkommen: um das Fahrzeug kreisen
+      if (feier.fz) { const g = (feier.fz === 'heli' ? welt.heli : welt.van).g.position; feier.x = g.x; feier.z = g.z; feier.e = 0; feier.y = Math.max(0, g.y - 1); }
+      const y0 = feier.y != null ? feier.y : EBENE_Y[feier.e] || 0;
+      if (performance.now() > feier.naechste) { feier.naechste = performance.now() + 1400; welt.feuerwerk(feier.x, feier.z, 4); }
+      const w = feier.yaw + Math.PI + a * 0.55, r = 4.5 + a * 0.5;
+      kamera.position.set(feier.x + Math.sin(w) * r, y0 + 1.2 + a * 0.55, feier.z + Math.cos(w) * r);
+      kamera.lookAt(feier.x, y0 + 1.3 + a * 0.25, feier.z);
+      return;
+    }
     // Zuschauen nach dem Ausbruch
     if (ich && ich.z === 'frei') {
       const andere = pos ? pos.s.filter(s => s[0] !== du) : [];
@@ -606,6 +693,7 @@
     $('ort').textContent = zone; $('ort').classList.toggle('verboten', verboten && !ich.uni);
     $('ausdauer').style.width = Math.round(ausdauer * 100) + '%';
     if (ich.z === 'iso' && $('isoZeit')) $('isoZeit').textContent = Math.max(0, Math.ceil(ich.bis - t)) + ' s';
+    if (ich.z === 'frei') $('zustandOv').hidden = !!(feier && performance.now() < feier.bis);   // erst feiern, dann „FREI!“
     // Hinweis/Aktion
     const p = $('prompt');
     if (ich.akt) {
@@ -656,6 +744,7 @@
     for (const w of wachen) if (Math.hypot(w.x - me.x, w.z - me.z) < 20) punkt(w.x, w.z, w.anim === 4 ? '#777' : '#ff3b30', 4);
     if (pos) for (const [id] of pos.s) { if (id === du) continue; const f = figuren.get(id); if (f) punkt(f.x, f.z, '#ffb06a', 3.5); }
     for (const it of S.items) if (Math.hypot(it.x - me.x, it.z - me.z) < 20) punkt(it.x, it.z, '#f2e27a', 2);
+    if (pos && pos.d && (pos.d[3] === 1 || pos.d[3] === 2)) punkt(pos.d[0], pos.d[1], pos.d[3] === 2 && Math.sin(performance.now() / 120) > 0 ? '#ff5a3c' : '#4fc3ff', 4.5);
     // ich als Pfeil
     x.save(); x.translate((me.x - sx) * s, (me.z - sz) * s); x.rotate(-me.r + Math.PI);
     x.fillStyle = '#fff'; x.beginPath(); x.moveTo(0, -7); x.lineTo(5, 5); x.lineTo(0, 2); x.lineTo(-5, 5); x.closePath(); x.fill(); x.restore();
@@ -700,6 +789,7 @@
   }
   function zeigeMenu() {
     modus = 'menu'; zeigeNur('menu');
+    hutWahl();
     if (welt) spielAufraeumen();
     TON.sirene(false);
   }
@@ -710,6 +800,23 @@
     const b = e.target.closest('.tier'); if (!b) return;
     einst.tier = b.dataset.t; merken(); tierWahl();
     if (netz && !netz.lokal) senden({ t:'ich', tier:einst.tier });
+  });
+  const HUT_TIPP = 'Jeder Fluchtweg schaltet einen Hut frei. Alle neun: die Krone.';
+  function hutWahl() {
+    const wege = blWerte().wege;
+    if (!hutFrei(einst.hut, wege)) { einst.hut = 'keiner'; merken(); }
+    $('huete').innerHTML = L.HUETE.map(h => {
+      const frei = hutFrei(h, wege), [ic, nm] = HUT_INFO[h];
+      return `<button class="tier${h === einst.hut ? ' an' : ''}${frei ? '' : ' zu'}" data-h="${h}" title="${esc(frei ? nm : hutTipp(h))}"><span>${ic}</span><small>${esc(nm)}</small></button>`;
+    }).join('');
+    $('hutZahl').textContent = L.HUETE.filter(h => h !== 'keiner' && hutFrei(h, wege)).length + ' / ' + (L.HUETE.length - 1);
+  }
+  $('huete').addEventListener('click', e => {
+    const b = e.target.closest('.tier'); if (!b) return;
+    const h = b.dataset.h;
+    if (!hutFrei(h)) { $('hutTipp').textContent = '🔒 ' + HUT_INFO[h][1] + ': ' + hutTipp(h) + '.'; return; }
+    einst.hut = h; merken(); hutWahl(); $('hutTipp').textContent = HUT_TIPP;
+    if (netz && !netz.lokal) senden({ t:'ich', hut:h });
   });
   $('name').value = einst.name;
   $('name').addEventListener('input', () => { einst.name = $('name').value.trim().slice(0, 16); merken(); });
@@ -765,12 +872,16 @@
     modus = 'ende'; spielEnde();
     zeigeNur('ende');
     const liste = Z.ergebnis || [];
+    blEnde(liste.find(e => e.id === du));
     const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
     const frei = liste.filter(e => e.frei != null).length;
     $('eTitel').textContent = frei === liste.length ? 'Alle sind ausgebrochen!' : frei ? frei + ' von ' + liste.length + ' sind entkommen' : 'Niemand ist entkommen …';
     $('eListe').innerHTML = liste.map((e, i) => `<tr class="${e.id === du ? 'ich' : ''}"><td>${e.frei != null ? (i + 1) + '.' : '–'}</td><td>${TIER_ICON[e.tier] || ''} ${esc(e.name)}</td><td>${e.frei != null ? '✅ ' + fmt(e.frei) : '🔒 drin'}</td><td>${esc(e.wege.join(' + ') || '')}</td><td>${e.gefasst}× gefasst</td></tr>`).join('');
     const host = netz && (netz.lokal || (raum && raum.host === du));
     $('eNochmal').hidden = !host;
+    $('eHuete').hidden = !neueHuete.length;
+    $('eHuete').innerHTML = '🎉 Neu freigeschaltet: ' + neueHuete.map(h => `<span>${HUT_INFO[h][0]}</span>${esc(HUT_INFO[h][1])}`).join(' · ') + ' <small>(im Menü aufsetzen)</small>';
+    neueHuete.length = 0;
   }
   $('eNochmal').addEventListener('click', () => {
     if (netz && netz.lokal) { netz.schliessen(); netz = lokal(); spielStart(); }
@@ -796,6 +907,7 @@
   history.replaceState(null, '', location.pathname + (new URLSearchParams(location.search).get('touch') === '1' ? '?touch=1' : ''));
   requestAnimationFrame(bild);
 
+  if (window.Bestenliste) window.Bestenliste.start({ spiel:'knastknacker', daten:blDaten, vorname:einst.name || '', knopf:'ul', ruhig:() => !$('menu').hidden });
   // Debug
   window.knastknacker = Object.assign(window.knastknacker || {}, {
     // Bilder von Hand (das eingebettete Browserfenster liefert im Hintergrund kein requestAnimationFrame)

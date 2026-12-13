@@ -227,3 +227,43 @@ test('Ende: Zeit um, Rangliste', () => {
   assert.strictEqual(S.phase, 'ende');
   assert.strictEqual(S.ergebnis.length, 1);
 });
+
+test('Wachdrohne: startet bei Alarm, findet den Häftling im Hof, lässt sich runterhauen', () => {
+  const S = new L.Spiel({ seed:3 });
+  const sp = S.spielerHinzu('a', 'Ana', 'fuchs');
+  lauf(S, 0.2);
+  for (const g of S.waerter) { g.zustand = 'ko'; g.bis = 1e9; }   // Wärter aus dem Weg
+  setze(sp, 44.5, 40.5);
+  assert.strictEqual(S.drohne.zust, 'ruht');
+  S.alarmAus(2, 44.5, 40.5, 'Test');
+  lauf(S, 6);
+  assert.strictEqual(S.drohne.zust, 'jagd', 'Drohne jagt');
+  assert.strictEqual(S.drohne.ziel, 'a');
+  assert.ok(sp.gesuchtBis > S.zeit, 'im Licht gesucht');
+  assert.ok(S.positionen().d[3] === 2);
+  // Drinnen verliert sie dich
+  setze(sp, 35.5, 22.5);
+  lauf(S, 4);
+  assert.notStrictEqual(S.drohne.zust, 'jagd');
+  // Zurück in den Hof, dann mit dem Hammer runterholen
+  setze(sp, 44.5, 40.5); sp.gesuchtBis = S.zeit + 20;
+  lauf(S, 4);
+  assert.strictEqual(S.drohne.zust, 'jagd');
+  sp.inv[0] = 'hammer'; sp.hand = 0;
+  for (let i = 0; i < 3 && S.drohne.zust !== 'kaputt'; i++) { S.drohne.x = sp.x; S.drohne.z = sp.z; S.aktion('a', { a:'schlag' }); lauf(S, 0.5); }
+  assert.strictEqual(S.drohne.zust, 'kaputt');
+  lauf(S, L.DROHNE.kaputtS + 1);
+  assert.ok(['ruht', 'flug', 'heim', 'jagd'].includes(S.drohne.zust), 'Ersatzdrohne');
+});
+
+test('Hüte: werden geprüft und im Zustand übertragen', () => {
+  const S = new L.Spiel({ seed:1, ohneWache:true });
+  S.spielerHinzu('a', 'Ana', 'fuchs', 'cowboy');
+  S.spielerHinzu('b', 'Bo', 'hase', '<script>');
+  const z = S.zustand();
+  assert.strictEqual(z.sp.find(s => s.id === 'a').hut, 'cowboy');
+  assert.strictEqual(z.sp.find(s => s.id === 'b').hut, 'keiner');
+  S.spielerHinzu('a', 'Ana', 'fuchs', 'krone');
+  assert.strictEqual(S.zustand().sp.find(s => s.id === 'a').hut, 'krone');
+  assert.strictEqual(Object.keys(L.HUT_WEG).length, 9, 'ein Hut pro Fluchtweg');
+});

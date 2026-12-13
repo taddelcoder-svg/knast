@@ -628,6 +628,45 @@
       h.position.set(KA.OBJ.heli.x, 6.2, KA.OBJ.heli.z); h.rotation.y = -0.4;
       welt.heli = { g:h, rotor, hr, dreh:0, weg:0 };
     }
+    /* Wachdrohne: Quadrokopter mit Scheinwerfer, roten/blauen Blinkern und Lichtkegel */
+    {
+      const d = new T.Group(); root.add(d);
+      const koerper = stoff(0x23272e, 0.4, 0.6), arm = stoff(0x15171a, 0.5, 0.4);
+      const k = new T.Mesh(new T.BoxGeometry(0.7, 0.22, 0.7), koerper); k.castShadow = true; d.add(k);
+      const kuppel = new T.Mesh(new T.SphereGeometry(0.28, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), stoff(0x3a4250, 0.3, 0.7)); kuppel.position.y = 0.1; d.add(kuppel);
+      const rotoren = [];
+      for (let i = 0; i < 4; i++) {
+        const w = Math.PI / 4 + i * Math.PI / 2, ax = Math.sin(w) * 0.62, az = Math.cos(w) * 0.62;
+        const a = new T.Mesh(new T.BoxGeometry(0.08, 0.06, 0.62), arm); a.position.set(ax / 2, 0, az / 2); a.rotation.y = w; d.add(a);
+        const motor = new T.Mesh(new T.CylinderGeometry(0.07, 0.07, 0.14, 10), arm); motor.position.set(ax, 0.04, az); d.add(motor);
+        const r = new T.Group(); r.position.set(ax, 0.13, az); d.add(r);
+        for (const s of [0, Math.PI / 2]) { const b = new T.Mesh(new T.BoxGeometry(0.06, 0.012, 0.5), stoff(0x0c0c0e, 0.5)); b.rotation.y = s; r.add(b); }
+        const scheibe = new T.Mesh(new T.CircleGeometry(0.27, 16), new T.MeshBasicMaterial({ color:0x9aa4b0, transparent:true, opacity:0.12, depthWrite:false, side:T.DoubleSide })); scheibe.rotation.x = -Math.PI / 2; r.add(scheibe);
+        rotoren.push(r);
+      }
+      const lampe = new T.Mesh(new T.CylinderGeometry(0.1, 0.13, 0.12, 12), new T.MeshBasicMaterial({ color:0xfff6d8 })); lampe.position.y = -0.15; d.add(lampe);
+      const blinkR = new T.Mesh(new T.SphereGeometry(0.06, 8, 6), new T.MeshBasicMaterial({ color:0xff2020 })); blinkR.position.set(-0.36, 0, 0.36); d.add(blinkR);
+      const blinkB = new T.Mesh(new T.SphereGeometry(0.06, 8, 6), new T.MeshBasicMaterial({ color:0x2050ff })); blinkB.position.set(0.36, 0, 0.36); d.add(blinkB);
+      // Lichtkegel und Fleck am Boden (in der Szene, nicht an der Drohne, damit sie gerade nach unten zeigen)
+      const kegel = new T.Mesh(new T.ConeGeometry(1, 1, 20, 1, true), new T.MeshBasicMaterial({ color:0xfff3c8, transparent:true, opacity:0.09, blending:T.AdditiveBlending, depthWrite:false, side:T.DoubleSide }));
+      root.add(kegel);
+      const fleck = new T.Mesh(new T.CircleGeometry(KK_LOGIK.DROHNE.licht, 28), new T.MeshBasicMaterial({ map:TEX.glanz, color:0xfff1c0, transparent:true, opacity:0.9, blending:T.AdditiveBlending, depthWrite:false }));
+      fleck.rotation.x = -Math.PI / 2; root.add(fleck);
+      const licht = new T.SpotLight(0xfff1d0, 0, 22, 0.42, 0.5, 1.2); root.add(licht); root.add(licht.target);
+      d.position.set(KK_LOGIK.DROHNE.heimX, 0, KK_LOGIK.DROHNE.heimZ);
+      welt.drohne = { g:d, rotoren, kegel, fleck, licht, blinkR, blinkB, y:3, kipp:0, kaputt:0, da:false };
+    }
+    /* Rundumleuchten auf den Gebäuden (drehen sich bei Alarm) */
+    welt.rundum = [];
+    for (const [x, z, y] of [[35, 22, 7.0], [72, 21, 6.4], [22, 41, 6.4], [49.5, 71.5, 5.5], [74, 66, 6.4], [73, 51, 6.4]]) {
+      const g = new T.Group(); g.position.set(x, y, z); root.add(g);
+      g.add(new T.Mesh(new T.CylinderGeometry(0.16, 0.2, 0.12, 10), stoff(0x222222, 0.5)));
+      const glas = new T.Mesh(new T.SphereGeometry(0.17, 12, 8), new T.MeshBasicMaterial({ color:0x551010 })); glas.position.y = 0.16; g.add(glas);
+      const strahl = new T.Group(); strahl.position.y = 0.16; g.add(strahl);
+      const sm = new T.MeshBasicMaterial({ color:0xff2a1a, transparent:true, opacity:0.0, blending:T.AdditiveBlending, depthWrite:false, side:T.DoubleSide });
+      for (const s of [0, Math.PI]) { const k2 = new T.Mesh(new T.ConeGeometry(0.8, 7, 14, 1, true), sm); k2.rotation.z = Math.PI / 2; k2.position.x = 3.5; const arm = new T.Group(); arm.rotation.y = s; arm.add(k2); strahl.add(arm); }
+      welt.rundum.push({ g, glas, strahl, sm });
+    }
 
     /* ---------- Licht ---------- */
     const hemi = new T.HemisphereLight(0x8094c4, 0x2a2219, 0.62); szene.add(hemi);
@@ -700,11 +739,32 @@
     }
     const blitz = new T.PointLight(0xffa040, 0, 30, 2); szene.add(blitz);
     welt.explosion = (x, z) => {
-      blitz.position.set(x, 2, z); blitz.intensity = 8;
+      blitz.position.set(x, 2, z); blitz.color.setHex(0xffa040); blitz.intensity = 8;
       for (let i = 0; i < 40; i++) { const w = Math.random() * 6.28, v = 3 + Math.random() * 8; partikelNeu(x, 1, z, Math.cos(w) * v, 2 + Math.random() * 8, Math.sin(w) * v, i % 3 ? 0xff8a20 : 0xffe080, 0.15 + Math.random() * 0.3, 0.6 + Math.random() * 0.6); }
       for (let i = 0; i < 25; i++) { const w = Math.random() * 6.28, v = 1 + Math.random() * 3; const m = new T.Mesh(pGeo, new T.MeshStandardMaterial({ color:0x555555, transparent:true, opacity:0.6, depthWrite:false })); m.position.set(x, 1, z); m.scale.setScalar(0.6); root.add(m); partikel.push({ m, vx:Math.cos(w) * v, vy:1 + Math.random() * 2, vz:Math.sin(w) * v, leben:2.5, max:2.5, schwer:-0.1, g:0.6, rauch:true }); }
     };
     welt.funken = (x, y, z, n = 10, farbe = 0x9fe0ff) => { for (let i = 0; i < n; i++) partikelNeu(x, y, z, (Math.random() - 0.5) * 4, Math.random() * 4, (Math.random() - 0.5) * 4, farbe, 0.03 + Math.random() * 0.04, 0.3 + Math.random() * 0.3); };
+    // Feuerwerk über der Freiheit: Raketen steigen auf und zerplatzen in bunte Sterne
+    const raketen = [];
+    const FW_FARBEN = [0xff4060, 0xffd040, 0x40e0ff, 0x80ff60, 0xff80ff, 0xffffff, 0xff9020];
+    welt.feuerwerk = (x, z, n = 6) => {
+      for (let i = 0; i < n; i++) raketen.push({ x:x + (Math.random() - 0.5) * 14, z:z + (Math.random() - 0.5) * 14, y:0, vy:14 + Math.random() * 6, warte:i * 0.35 + Math.random() * 0.2, farbe:FW_FARBEN[Math.floor(Math.random() * FW_FARBEN.length)] });
+    };
+    welt.feuerwerkTakt = dt => {
+      for (let i = raketen.length - 1; i >= 0; i--) {
+        const r = raketen[i];
+        if (r.warte > 0) { r.warte -= dt; continue; }
+        r.y += r.vy * dt; r.vy -= 9.8 * dt;
+        partikelNeu(r.x, r.y, r.z, (Math.random() - 0.5) * 0.4, -1, (Math.random() - 0.5) * 0.4, 0xffc070, 0.05, 0.35, 0.2);
+        if (r.vy > 2) continue;
+        blitz.position.set(r.x, r.y, r.z); blitz.color.setHex(r.farbe); blitz.intensity = 5;
+        for (let k = 0; k < 46; k++) {
+          const a = Math.random() * 6.28, b = Math.acos(2 * Math.random() - 1), v = 6 + Math.random() * 3;
+          partikelNeu(r.x, r.y, r.z, Math.sin(b) * Math.cos(a) * v, Math.cos(b) * v, Math.sin(b) * Math.sin(a) * v, k % 5 ? r.farbe : 0xffffff, 0.15 + Math.random() * 0.09, 1.2 + Math.random() * 0.6, 0.25);
+        }
+        raketen.splice(i, 1);
+      }
+    };
     welt.staub = (x, y, z) => { for (let i = 0; i < 6; i++) partikelNeu(x, y, z, (Math.random() - 0.5) * 1.5, Math.random() * 1.5, (Math.random() - 0.5) * 1.5, 0x8a6a48, 0.06 + Math.random() * 0.06, 0.5); };
 
     /* ---------- Aufbau und Aktualisieren ---------- */
@@ -713,7 +773,10 @@
     welt.tunnelGeaendert = tunnelBauen;
     welt.gitterSetzen = () => K.gitter.forEach((g, i) => { welt.gitterMesh[i].p.visible = !g.offen; welt.gitterMesh[i].loch.visible = g.offen; });
 
-    let strom = true, alarm = 0;
+    let strom = true, alarm = 0, alarmGlut = 0;
+    const ALARMFARBE = new T.Color(0xff3020);
+    const alarmLicht = new T.PointLight(0xff2a18, 0, 40, 1.4); szene.add(alarmLicht);
+    const winkelD = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
     welt.setStrom = an => {
       strom = an;
       for (const l of welt.laternen) { l.gl.visible = an; l.pfuetze.visible = an; }
@@ -786,6 +849,57 @@
       if (!strom && welt.generator && Math.random() < dt * 3) welt.funken(39.5 + (Math.random() - 0.5) * 3, 2.3, 66.5 + 1.4, 3, 0xffc040);
       // Van-Blaulicht bei Alarm
       welt.van.blau.material.color.setHex(alarm >= 2 && Math.sin(t * 12) > 0 ? 0x4060ff : 0x10184a);
+      // Rundumleuchten und rotes Licht bei Alarm
+      alarmGlut += ((alarm >= 2 ? 1 : 0) - alarmGlut) * Math.min(1, dt * 2);
+      for (const r of welt.rundum) {
+        r.strahl.visible = alarmGlut > 0.02;
+        r.strahl.rotation.y += dt * 5;
+        r.sm.opacity = 0.12 * alarmGlut;
+        r.glas.material.color.setHex(alarmGlut > 0.5 && Math.sin(t * 10) > -0.3 ? 0xff3020 : 0x551010);
+      }
+      hemi.color.setHex(0x8094c4).lerp(ALARMFARBE, alarmGlut * 0.4);
+      alarmLicht.intensity = alarmGlut * (0.6 + Math.sin(t * 5) * 0.35);
+      alarmLicht.position.set(info.ich.x, 9, info.ich.z);
+      // Drohne
+      const dr = welt.drohne, dp = info.drohne;
+      if (dp) {
+        const [x, z, r, zust, e] = dp;
+        const boden = e === 3 ? 6.2 : 0;
+        const sollY = zust === 0 ? 6.75 : zust === 2 ? boden + 2.6 : 9.5;
+        if (!dr.da) { dr.g.position.set(x, sollY, z); dr.y = sollY; dr.da = true; }
+        const glatt = 1 - Math.exp(-dt * 10);
+        const vx = x - dr.g.position.x, vz = z - dr.g.position.z;
+        dr.g.position.x += vx * glatt; dr.g.position.z += vz * glatt;
+        if (zust === 4) {
+          // Absturz: trudeln und fallen, dann liegen bleiben
+          dr.kaputt += dt;
+          dr.y = Math.max(boden + 0.15, dr.y - dt * (2 + dr.kaputt * 9));
+          dr.g.rotation.z += dt * 6 * Math.max(0, 1 - dr.kaputt / 1.5);
+          if (Math.random() < dt * 8) welt.funken(dr.g.position.x, dr.y + 0.2, dr.g.position.z, 2, 0xffa040);
+        } else {
+          if (dr.kaputt) { dr.kaputt = 0; dr.g.rotation.z = 0; }
+          dr.y += (sollY - dr.y) * Math.min(1, dt * 2.5);
+          dr.kipp += ((zust ? Math.min(0.35, Math.hypot(vx, vz) * 0.5) : 0) - dr.kipp) * Math.min(1, dt * 5);
+          dr.g.rotation.x = dr.kipp;
+        }
+        dr.g.position.y = dr.y + (zust && zust !== 4 ? Math.sin(t * 3) * 0.08 : 0);
+        dr.g.rotation.y += winkelD(dr.g.rotation.y, r) * glatt;
+        const dreht = zust !== 4 && (zust !== 0 || alarm >= 2);
+        for (const ro of dr.rotoren) ro.rotation.y += dt * (dreht ? 40 : 0);
+        dr.blinkR.visible = zust !== 4 && Math.sin(t * 9) > 0; dr.blinkB.visible = zust !== 4 && Math.sin(t * 9) <= 0;
+        // Scheinwerfer nur im Flug
+        const an = zust === 1 || zust === 2;
+        dr.kegel.visible = dr.fleck.visible = an; dr.licht.intensity = an ? 3.2 : 0;
+        if (an) {
+          const gx = dr.g.position.x, gz = dr.g.position.z, hy = dr.g.position.y - 0.2 - boden;
+          dr.kegel.scale.set(KK_LOGIK.DROHNE.licht, hy, KK_LOGIK.DROHNE.licht);
+          dr.kegel.position.set(gx, boden + hy / 2, gz); dr.kegel.rotation.set(0, 0, 0);
+          dr.kegel.material.color.setHex(zust === 2 ? 0xffb0a0 : 0xfff3c8);
+          dr.fleck.position.set(gx, boden + 0.05, gz);
+          dr.fleck.material.color.setHex(zust === 2 ? 0xff7a60 : 0xfff1c0);
+          dr.licht.position.set(gx, dr.g.position.y - 0.2, gz); dr.licht.target.position.set(gx, boden, gz);
+        }
+      }
       // Heli
       const h = welt.heli;
       if (info.heli) {
@@ -798,6 +912,7 @@
           if (h.weg > 20) h.g.visible = false;
         }
       }
+      welt.feuerwerkTakt(dt);
       // Partikel
       for (let i = partikel.length - 1; i >= 0; i--) {
         const p = partikel[i];
